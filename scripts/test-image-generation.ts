@@ -326,6 +326,30 @@ try {
   const blob = files.map((p) => readFileSync(p, 'utf8')).join('\n')
   ok(blob.includes('/gradio_api/call/infer') && !blob.includes('router.huggingface.co/fal-ai/') && !blob.includes('IMAGE_MONTHLY_CREDIT_CAP_USD'), 'free Space path replaced the fal-ai credit cap')
   ok(blob.includes('https://api.openai.com/v1') && blob.includes('IMAGE_PROVIDERS'), 'OpenAI images exist only behind the provider list')
+
+  // Story Shorts asks only the private worker. Offline stays offline.
+  resetEnv(); installFetch()
+  process.env.DATA_DIR = dir
+  handler = async () => { throw new Error('should not be called') }
+  const absent = await img.fetchLocalImage('a warm room', 32, 48)
+  ok('offline' in absent && absent.offline === true && urls().length === 0, 'unset local worker makes no request')
+  process.env.LOCAL_IMAGE_URL = 'http://127.0.0.1:7860'
+  process.env.LOCAL_IMAGE_TOKEN = 'secret-token'
+  installFetch()
+  handler = async (url, init) => {
+    if (!url.includes('127.0.0.1:7860')) throw new Error('wrong host ' + url)
+    const headers = init?.headers as Record<string, string> | undefined
+    if (headers?.Authorization !== 'Bearer secret-token') return new Response('no', { status: 401 })
+    const body = JSON.parse(String(init?.body || '{}'))
+    if (body.width !== 32 || body.height !== 48 || !url.endsWith('/sdapi/v1/txt2img')) return new Response('size', { status: 400 })
+    return json(200, { images: [PNG.toString('base64')] })
+  }
+  const bridged = await img.fetchLocalImage('a warm room', 32, 48)
+  ok(!('offline' in bridged) && bridged.png.length > 8 && urls().length === 1, 'local worker returns only the private bridge image')
+  installFetch()
+  handler = async () => new Response('down', { status: 503 })
+  const down = await img.fetchLocalImage('a warm room', 32, 48)
+  ok('offline' in down && down.offline === true && urls().every((u) => u.includes('127.0.0.1:7860')), 'an offline worker is not replaced by a public or paid image API')
 } catch (e: any) {
   console.error('THREW', e)
   failures++

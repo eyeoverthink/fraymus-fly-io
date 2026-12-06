@@ -444,7 +444,7 @@ function localBase(): string {
   return (process.env.LOCAL_IMAGE_URL || process.env.LOCAL_IMAGE_ENDPOINT || '').trim()
 }
 
-async function fromLocal(prompt: string): Promise<{ png: Buffer; model: string }> {
+async function fromLocal(prompt: string, width = 512, height = 512): Promise<{ png: Buffer; model: string }> {
   const base = localBase()
   assertNotPaidHost(base)
   const kind = (process.env.LOCAL_IMAGE_KIND || 'a1111').trim().toLowerCase()
@@ -452,9 +452,9 @@ async function fromLocal(prompt: string): Promise<{ png: Buffer; model: string }
   if (process.env.LOCAL_IMAGE_TOKEN?.trim()) headers.Authorization = `Bearer ${process.env.LOCAL_IMAGE_TOKEN.trim()}`
   if (kind === 'comfy') return fromComfy(prompt, base, headers)
   if (kind === 'openai' || kind === 'ollama') return fromLocalOpenAI(prompt, base, headers)
-  if (kind === 'json') return fromLocalJson(prompt, base, headers)
+  if (kind === 'json') return fromLocalJson(prompt, base, headers, width, height)
   if (kind !== 'a1111' && kind !== 'automatic1111' && kind !== 'sdwebui') throw new Error(`unknown LOCAL_IMAGE_KIND ${kind}`)
-  const res = await postJson(joinPath(base, '/sdapi/v1/txt2img'), headers, { prompt, steps: 4, width: 512, height: 512, cfg_scale: 1 }, 120_000)
+  const res = await postJson(joinPath(base, '/sdapi/v1/txt2img'), headers, { prompt, steps: 4, width, height, cfg_scale: 1 }, 120_000)
   const buf = await readLimited(res)
   if (!res.ok) throw new Error(errorDetail(res.status, buf.toString('utf8').slice(0, 400)))
   let b64 = ''
@@ -464,8 +464,8 @@ async function fromLocal(prompt: string): Promise<{ png: Buffer; model: string }
   return { png: Buffer.from(raw, 'base64'), model: 'a1111' }
 }
 
-async function fromLocalJson(prompt: string, base: string, headers: Record<string, string>): Promise<{ png: Buffer; model: string }> {
-  const res = await postJson(base, headers, { prompt, width: 768, height: 768 })
+async function fromLocalJson(prompt: string, base: string, headers: Record<string, string>, width = 768, height = 768): Promise<{ png: Buffer; model: string }> {
+  const res = await postJson(base, headers, { prompt, width, height })
   if (!res.ok) throw new Error('Local image worker offline')
   const ct = res.headers.get('content-type') || ''
   const raw = ct.includes('json')
@@ -488,6 +488,19 @@ async function fromLocalOpenAI(prompt: string, base: string, headers: Record<str
     return { png: raw, model: 'local-openai' }
   }
   throw new Error('local openai-compatible response had no image')
+}
+
+/** Story Shorts and other callers. Uses the configured local bridge only. Offline means the caller should keep its own stand-in. */
+export async function fetchLocalImage(prompt: string, width = 768, height = 768): Promise<{ png: Buffer; width: number; height: number } | { offline: true }> {
+  if (!localBase()) return { offline: true }
+  try {
+    const out = await fromLocal(prompt, width, height)
+    const norm = await normalizePng(out.png)
+    return { png: norm.png, width: norm.width, height: norm.height }
+  } catch (e: any) {
+    console.warn('[image] local worker offline:', clip(e?.message || String(e)))
+    return { offline: true }
+  }
 }
 
 function comfyWorkflow(prompt: string, ckpt: string) {

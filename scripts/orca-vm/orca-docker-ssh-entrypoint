@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+
+mkdir -p /run/sshd
+
+# A new container gets its own host keys. The image must not ship a shared key.
+if [ ! -s /etc/ssh/ssh_host_ed25519_key ]; then
+  rm -f /etc/ssh/ssh_host_*
+  ssh-keygen -A
+fi
+
+install -d -m 700 -o dev -g dev /home/dev/.ssh
+auth=/home/dev/.ssh/authorized_keys
+if [ -n "${ORCA_SSH_PUBLIC_KEY:-}" ]; then
+  printf '%s\n' "$ORCA_SSH_PUBLIC_KEY" > "$auth"
+elif [ -n "${ORCA_SSH_PUBLIC_KEY_B64:-}" ]; then
+  node -e 'const fs=require("fs"); fs.writeFileSync(process.argv[1], Buffer.from(process.env.ORCA_SSH_PUBLIC_KEY_B64,"base64"))' "$auth"
+elif [ -s /run/orca-ssh.pub ]; then
+  cp /run/orca-ssh.pub "$auth"
+else
+  echo "No SSH public key was provided to the container." >&2
+  exit 1
+fi
+chown dev:dev "$auth"
+chmod 600 "$auth"
+
+exec /usr/sbin/sshd -D -e

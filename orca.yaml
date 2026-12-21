@@ -1,0 +1,22 @@
+# Per-workspace environment. The image is local Docker, not a cloud machine.
+# Build it once with scripts/orca-vm/docker-base-snapshot.cmd before the first run.
+# Claude is installed in the image. Signing it in is interactive and is not baked in.
+scripts:
+  setup: npm ci --legacy-peer-deps
+
+environmentRecipes:
+  - id: local-docker
+    name: Local Docker
+    description: Disposable Linux container on this computer, reached over SSH.
+    create: ./scripts/orca-vm/docker-create.cmd
+    suspend: ./scripts/orca-vm/docker-suspend.cmd
+    resume: ./scripts/orca-vm/docker-resume.cmd
+    destroy: ./scripts/orca-vm/docker-destroy.cmd
+    passEnv:
+      - GH_TOKEN
+      - GITHUB_TOKEN
+    timeoutSeconds:
+      create: 1800
+      suspend: 120
+      resume: 180
+      destroy: 120

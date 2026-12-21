@@ -10,3 +10,6 @@ data-test
 __pycache__/
 *.pyc
 *.tsbuildinfo
+
+# Desktop SSH key for the local Docker recipe. Generated per machine.
+scripts/orca-vm/keys/

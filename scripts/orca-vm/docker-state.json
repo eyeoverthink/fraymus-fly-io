@@ -1,0 +1,12 @@
+{
+  "baseName": "fraymus-fly-io-orca-base",
+  "snapshotId": "fraymus-fly-io-orca-base:local",
+  "authSourceSnapshotId": "",
+  "scope": "local",
+  "project": "fraymus-fly-io",
+  "port": 22,
+  "repoUrl": "https://github.com/eyeoverthink/fraymus-fly-io.git",
+  "repoRef": "main",
+  "projectRoot": "/home/dev/fraymus-fly-io",
+  "username": "dev"
+}

@@ -26,8 +26,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-GH_TOKEN="$(cat "$token_file")"
-export GH_TOKEN
+token_value="$(cat "$token_file")"
+export GH_TOKEN="$token_value"
 cat > "$askpass" << 'EOF'
 #!/bin/sh
 case "$1" in
@@ -52,6 +52,8 @@ else
   git checkout -B "$ref" FETCH_HEAD
 fi
 
-printf '%s' "$GH_TOKEN" | gh auth login --hostname github.com --with-token
-gh auth setup-git
+# gh refuses to store credentials while GH_TOKEN is set, and the doctor needs stored credentials.
 unset GH_TOKEN
+printf '%s' "$token_value" | gh auth login --hostname github.com --with-token
+gh auth setup-git
+unset token_value
